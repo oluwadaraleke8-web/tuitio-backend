@@ -80,6 +80,40 @@ func openAPIPaths() map[string]any {
 				},
 			},
 		},
+		"/api/institutions/{address}/reviews": map[string]any{
+			"get": map[string]any{
+				"summary":     "List reviews and cached rating for an institution",
+				"operationId": "listInstitutionReviews",
+				"parameters":  []map[string]any{pathParam("address", "Stellar account address of the institution")},
+				"responses": map[string]any{
+					"200": map[string]any{"description": "Institution reviews and cached rating"},
+					"404": errorResponse(),
+				},
+			},
+			"post": map[string]any{
+				"summary":     "Submit a sponsor review",
+				"operationId": "submitInstitutionReview",
+				"parameters":  []map[string]any{pathParam("address", "Stellar account address of the institution")},
+				"responses": map[string]any{
+					"201": map[string]any{"description": "Review created"},
+					"400": errorResponse(),
+					"403": errorResponse(),
+					"409": errorResponse(),
+				},
+			},
+		},
+		"/api/reviews": map[string]any{
+			"post": map[string]any{
+				"summary":     "Submit an institution review",
+				"operationId": "submitReview",
+				"responses": map[string]any{
+					"201": map[string]any{"description": "Review created"},
+					"400": errorResponse(),
+					"403": errorResponse(),
+					"409": errorResponse(),
+				},
+			},
+		},
 		"/api/grants": map[string]any{
 			"get": map[string]any{
 				"summary":     "List grants, optionally filtered",
@@ -410,11 +444,11 @@ func arrayOf(ref string) map[string]any {
 
 // nullable returns a 3.1-style nullable type (a union with null).
 func nullable(t, format string) map[string]any {
-	m := map[string]any{"type": []any{t, "null"}}
+	value := map[string]any{"type": t}
 	if format != "" {
-		m["format"] = format
+		value["format"] = format
 	}
-	return m
+	return map[string]any{"anyOf": []any{value, map[string]any{"type": "null"}}}
 }
 
 // openapi serves the OpenAPI 3.1 document at GET /openapi.json.
