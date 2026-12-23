@@ -21,6 +21,7 @@ import (
 	"github.com/tetedu/tuitio-backend/internal/api"
 	"github.com/tetedu/tuitio-backend/internal/indexer"
 	"github.com/tetedu/tuitio-backend/internal/log"
+	"github.com/tetedu/tuitio-backend/internal/notify"
 	"github.com/tetedu/tuitio-backend/internal/rpc"
 	"github.com/tetedu/tuitio-backend/internal/store"
 )
@@ -74,6 +75,7 @@ func main() {
 	startLedger := parseLedger(getenv("START_LEDGER", "0"))
 	ix := indexer.New(rpc.New(rpcURL), st, []string{registry, escrow}, 10*time.Second, startLedger)
 	go ix.Run(ctx)
+	go notify.NewDispatcher(st).Run(ctx)
 
 	origins := strings.Split(getenv("ALLOWED_ORIGINS", ""), ",")
 	host := getenv("HOST", "0.0.0.0")

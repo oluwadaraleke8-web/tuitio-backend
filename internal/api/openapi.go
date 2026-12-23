@@ -204,6 +204,63 @@ func openAPIPaths() map[string]any {
 				},
 			},
 		},
+		"/api/subscriptions": map[string]any{
+			"get": map[string]any{
+				"summary":     "List subscriptions, optionally filtered by subscriber address",
+				"operationId": "listSubscriptions",
+				"parameters":  []map[string]any{queryParam("address", "Filter by subscriber Stellar address")},
+				"responses":   map[string]any{"200": responseRef("SubscriptionList")},
+			},
+			"post": map[string]any{
+				"summary":     "Subscribe an address to updates on a grant or institution",
+				"operationId": "createSubscription",
+				"requestBody": map[string]any{
+					"required": true,
+					"content": map[string]any{
+						"application/json": map[string]any{
+							"schema": map[string]any{"$ref": "#/components/schemas/SubscriptionRequest"},
+						},
+					},
+				},
+				"responses": map[string]any{
+					"200": responseRef("Subscription"),
+					"201": responseRef("Subscription"),
+					"400": errorResponse(),
+					"404": errorResponse(),
+				},
+			},
+		},
+		"/api/subscriptions/{id}": map[string]any{
+			"delete": map[string]any{
+				"summary":     "Unsubscribe by deleting a subscription",
+				"operationId": "deleteSubscription",
+				"parameters":  []map[string]any{pathParam("id", "Numeric subscription id")},
+				"responses": map[string]any{
+					"204": map[string]any{"description": "Subscription deleted"},
+					"400": errorResponse(),
+					"404": errorResponse(),
+				},
+			},
+		},
+		"/api/subscriptions/stream": map[string]any{
+			"get": map[string]any{
+				"summary":     "Server-Sent Events stream of queued notifications for a subscriber",
+				"operationId": "streamSubscriptionNotifications",
+				"parameters":  []map[string]any{queryParam("address", "Subscriber Stellar address")},
+				"responses": map[string]any{
+					"200": map[string]any{
+						"description": "A text/event-stream of notification events",
+						"content": map[string]any{
+							"text/event-stream": map[string]any{
+								"schema": map[string]any{"type": "string"},
+							},
+						},
+					},
+					"400": errorResponse(),
+					"503": errorResponse(),
+				},
+			},
+		},
 		"/api/stats": map[string]any{
 			"get": map[string]any{
 				"summary":     "Aggregate counts across the read model",
@@ -363,6 +420,54 @@ func openAPISchemas() map[string]any {
 			},
 		},
 		"ActivityList": arrayOf("Activity"),
+		"SubscriptionRequest": map[string]any{
+			"type":     "object",
+			"required": []string{"address", "target_type", "target_id", "channel"},
+			"properties": map[string]any{
+				"address":     str(),
+				"target_type": str(),
+				"target_id":   str(),
+				"channel":     str(),
+				"webhook_url": str(),
+			},
+		},
+		"Subscription": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":          integer(),
+				"address":     str(),
+				"target_type": str(),
+				"target_id":   str(),
+				"channel":     str(),
+				"webhook_url": str(),
+				"created_at":  map[string]any{"type": "string", "format": "date-time"},
+			},
+		},
+		"SubscriptionList": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"items": arrayOf("Subscription"),
+			},
+		},
+		"Notification": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":              integer(),
+				"subscription_id": integer(),
+				"ledger":          integer(),
+				"tx_hash":         str(),
+				"contract":        str(),
+				"event":           str(),
+				"payload":         map[string]any{},
+				"channel":         str(),
+				"webhook_url":     str(),
+				"status":          str(),
+				"attempts":        integer(),
+				"last_error":      str(),
+				"created_at":      map[string]any{"type": "string", "format": "date-time"},
+				"delivered_at":    nullable("string", "date-time"),
+			},
+		},
 		"Stats": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

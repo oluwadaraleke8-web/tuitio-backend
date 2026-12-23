@@ -266,6 +266,38 @@ CREATE INDEX IF NOT EXISTS institutions_registered_idx ON institutions (register
 
 INSERT INTO indexer_state (id, cursor_ledger) VALUES (1, 0)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id          BIGSERIAL PRIMARY KEY,
+    address     TEXT NOT NULL,
+    target_type TEXT NOT NULL CHECK (target_type IN ('grant', 'institution')),
+    target_id   TEXT NOT NULL,
+    channel     TEXT NOT NULL CHECK (channel IN ('webhook', 'sse')),
+    webhook_url TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (address, target_type, target_id, channel, webhook_url)
+);
+CREATE INDEX IF NOT EXISTS subscriptions_address_idx ON subscriptions (address);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id              BIGSERIAL PRIMARY KEY,
+    subscription_id BIGINT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+    event_key       TEXT NOT NULL,
+    ledger          BIGINT NOT NULL,
+    tx_hash         TEXT NOT NULL,
+    contract        TEXT NOT NULL,
+    event           TEXT NOT NULL,
+    payload         JSONB NOT NULL,
+    channel         TEXT NOT NULL,
+    webhook_url     TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'pending',
+    attempts        INT NOT NULL DEFAULT 0,
+    last_error      TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    delivered_at    TIMESTAMPTZ,
+    UNIQUE (subscription_id, event_key)
+);
+CREATE INDEX IF NOT EXISTS notifications_pending_idx ON notifications (status, id) WHERE status = 'pending';
 `
 
 // ----- indexer state --------------------------------------------------------
@@ -364,6 +396,9 @@ func (s *Store) Apply(ctx context.Context, events []Applied, cursor int64) error
 	for _, e := range events {
 		if err := applyOne(ctx, tx, e); err != nil {
 			return fmt.Errorf("apply %s ledger %d: %w", e.Event, e.Ledger, err)
+		}
+		if err := enqueueNotifications(ctx, tx, e); err != nil {
+			return fmt.Errorf("queue notifications %s ledger %d: %w", e.Event, e.Ledger, err)
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE indexer_state SET cursor_ledger = $1 WHERE id = 1`, cursor); err != nil {
@@ -470,6 +505,9 @@ type UpsertTerm struct {
 	TermIndex                int
 	Status                   string
 	AttestedAt, ReleaseAfter int64
+	// Institution is optional context carried by the term_attested event so
+	// institution subscriptions match without a lookup when possible.
+	Institution string
 }
 
 type AdvanceTerm struct {
