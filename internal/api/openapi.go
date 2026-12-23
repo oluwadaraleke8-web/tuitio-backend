@@ -366,6 +366,14 @@ func openAPISchemas() map[string]any {
 			},
 		},
 		"Grants": arrayOf("Grant"),
+		"GrantPage": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"items":       arrayOf("Grant"),
+				"next_cursor": str(),
+				"next_url":    str(),
+			},
+		},
 		"DueTerm": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

@@ -132,6 +132,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 			"GET /api/institutions",
 			"GET /api/institutions/{address}",
 			"GET /api/institutions/{address}/stats",
+			"GET /api/institutions/{address}/grants?status=&limit=&cursor=",
 			"GET /api/grants?sponsor=&institution=&status=&limit=&cursor=",
 			"GET /api/grants/due?as_of=&limit=",
 			"GET /api/grants/{id}",
