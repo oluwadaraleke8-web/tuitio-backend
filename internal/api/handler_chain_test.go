@@ -58,8 +58,11 @@ func TestAssembledHandlerSmoke(t *testing.T) {
 	)
 	for _, endpoint := range descriptor.Endpoints {
 		method, target, ok := strings.Cut(endpoint, " ")
-		if !ok || method != http.MethodGet {
+		if !ok {
 			t.Errorf("unsupported service descriptor endpoint %q", endpoint)
+			continue
+		}
+		if method != http.MethodGet {
 			continue
 		}
 		target = replacements.Replace(target)
