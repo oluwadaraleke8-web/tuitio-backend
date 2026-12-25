@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -30,12 +31,22 @@ const defaultStatsCacheTTL = 2 * time.Second
 type Server struct {
 	store         *store.Store
 	broker        *activity.Broker
+	auth          *authConfig
 	readyMaxStale time.Duration
 	statsCacheTTL time.Duration
 }
 
+// New returns a Server whose /api/* routes require credentials: an API key in
+// the store's api_keys table, or a JWT once WithAuth sets a JWKS endpoint. Use
+// WithoutAuth only for a deliberately public server.
 func New(st *store.Store) *Server {
-	return &Server{store: st, readyMaxStale: defaultReadyMaxStale, statsCacheTTL: defaultStatsCacheTTL}
+	s := &Server{store: st, readyMaxStale: defaultReadyMaxStale, statsCacheTTL: defaultStatsCacheTTL}
+	cfg := AuthConfig{}
+	if st != nil {
+		cfg.APIKeys = st
+	}
+	s.auth = newAuthConfig(cfg)
+	return s
 }
 
 // WithStatsCacheTTL sets how long GET /api/stats may serve a cached aggregate
@@ -463,6 +474,10 @@ func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
 		writeInternal(w, r, "list activity", err)
 		return
 	}
+	for _, item := range items {
+		logActivityCorrelation(r.Context(), "activity event served",
+			item.Ledger, item.TxHash, item.Contract, item.Event)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next, "next_url": nextPageURL(r, next)})
 }
 
@@ -520,9 +535,20 @@ func (s *Server) activityStream(w http.ResponseWriter, r *http.Request) {
 			if _, err := w.Write(frame); err != nil {
 				return
 			}
+			logActivityCorrelation(ctx, "activity event streamed",
+				ev.Ledger, ev.TxHash, ev.Contract, ev.Event)
 			flusher.Flush()
 		}
 	}
+}
+
+func logActivityCorrelation(ctx context.Context, msg string, ledger int64, txHash, contract, event string) {
+	slog.Default().DebugContext(ctx, msg,
+		"ledger", ledger,
+		"tx_hash", txHash,
+		"contract", contract,
+		"event", event,
+	)
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -635,6 +661,23 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeError(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// writeProblem returns an RFC 9457 problem-details body. Authentication
+// failures use it so a client gets one predictable shape (type, title, status,
+// detail) instead of guessing at the API's error envelope.
+func writeProblem(w http.ResponseWriter, code int, detail string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(code)
+	title := http.StatusText(code)
+	if err := json.NewEncoder(w).Encode(map[string]any{
+		"type":   "about:blank",
+		"title":  title,
+		"status": code,
+		"detail": detail,
+	}); err != nil {
+		slog.Default().Error("write problem response", "error", err)
+	}
 }
 
 func writeInternal(w http.ResponseWriter, r *http.Request, op string, err error) {

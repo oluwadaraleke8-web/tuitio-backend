@@ -91,7 +91,7 @@ func TestConnectWithPoolConfig(t *testing.T) {
 		RuntimePath(dir).
 		DataPath(dir + "/data").
 		Username("tuitio").Password("tuitio").Database("tuitio").
-		Port(9890).
+		Port(9883).
 		Logger(io.Discard)
 	pg := embeddedpostgres.NewDatabase(cfg)
 	if err := pg.Start(); err != nil {
@@ -99,7 +99,11 @@ func TestConnectWithPoolConfig(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = pg.Stop() })
 
+<<<<<<< HEAD
 	st, err := Connect(context.Background(), "postgres://tuitio:tuitio@localhost:9890/tuitio?sslmode=disable", PoolConfig{
+=======
+	st, err := Connect(context.Background(), "postgres://tuitio:tuitio@localhost:9883/tuitio?sslmode=disable", PoolConfig{
+>>>>>>> origin/main
 		MaxConns:            2,
 		MaxConnLifetimeSecs: 60,
 	})

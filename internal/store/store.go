@@ -111,6 +111,13 @@ func retryUntil(ctx context.Context, maxWait, initialBackoff, maxBackoff time.Du
 
 func (s *Store) Close() { s.pool.Close() }
 
+// ConnectionPoolStats returns the number of acquired and configured maximum
+// database connections.
+func (s *Store) ConnectionPoolStats() (acquired, maximum int32) {
+	stats := s.pool.Stat()
+	return stats.AcquiredConns(), stats.MaxConns()
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, schema)
 	return err
@@ -239,6 +246,13 @@ DROP TRIGGER IF EXISTS reviews_refresh_rating ON reviews;
 CREATE TRIGGER reviews_refresh_rating
 AFTER INSERT OR UPDATE OR DELETE ON reviews
 FOR EACH ROW EXECUTE FUNCTION reviews_refresh_rating();
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    key_hash   TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at TIMESTAMPTZ
+);
 
 CREATE TABLE IF NOT EXISTS activity (
     event_key TEXT PRIMARY KEY,
